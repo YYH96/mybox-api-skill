@@ -7,7 +7,7 @@
 ## 설치
 
 ```bash
-git clone <이 저장소 URL> ~/.claude/skills/mybox-api
+git clone https://github.com/YYH96/mybox-api-skill.git ~/.claude/skills/mybox-api
 ```
 
 ## 토큰 설정
