@@ -13,7 +13,7 @@
 
 - [0. 빠른 시작 (.env 설정)](#0-빠른-시작-env-설정)
 - [1. 시작하기](#1-시작하기)
-  - [토큰 발급](#11-개인-액세스-토큰-pat-발급) · [토큰 관리](#12-토큰-관리) · [계정 상태](#13-계정-상태) · [사용 한도](#14-api-사용-한도) · [지원 범위](#15-open-api-지원-범위)
+  - [토큰 발급](#11-개인-액세스-토큰pat-발급) · [토큰 관리](#12-토큰-관리) · [계정 상태](#13-계정-상태) · [사용 한도](#14-api-사용-한도) · [지원 범위](#15-open-api-지원-범위)
 - [2. 공통 사항](#2-공통-사항)
   - [기본 URL과 인증](#21-기본-url과-인증) · [페이징](#22-페이징-cursor) · [공통 객체](#23-공통-객체-파일폴더-항목) · [에러](#24-에러)
 - [3. API 한눈에 보기](#3-api-한눈에-보기)
@@ -30,7 +30,7 @@
 
 ## 0. 빠른 시작 (.env 설정)
 
-1. MYBOX에서 개인 액세스 토큰(PAT)을 발급합니다. → [1.1 토큰 발급](#11-개인-액세스-토큰-pat-발급)
+1. MYBOX에서 개인 액세스 토큰(PAT)을 발급합니다. → [1.1 토큰 발급](#11-개인-액세스-토큰pat-발급)
 2. 작업 폴더에 `.env` 파일을 만들고 토큰을 넣습니다.
 
    ```dotenv
@@ -433,14 +433,20 @@ curl -X POST -H "Authorization: Bearer $MYBOX_PAT" -H "Content-Type: application
 
 ```bash
 # ① 업로드 URL 받기
-FILE=report.pdf
-SIZE=$(stat -c %s "$FILE")
-UPLOAD_URL=$(curl -s -X POST -H "Authorization: Bearer $MYBOX_PAT" -H "Content-Type: application/json" \
-  -d "{\"fileName\":\"$FILE\",\"fileSize\":$SIZE}" \
-  https://open-api.mybox.naver.com/v1/drive/files | jq -r .uploadUrl)
+FILE=./report.pdf
+NAME=$(basename "$FILE")
+SIZE=$(wc -c < "$FILE" | tr -d ' ')   # Linux·macOS 모두 동작 (stat -c는 Linux 전용)
+BODY=$(jq -n --arg n "$NAME" --argjson s "$SIZE" '{fileName: $n, fileSize: $s}')
+RESP=$(curl -s -X POST -H "Authorization: Bearer $MYBOX_PAT" -H "Content-Type: application/json" \
+  -d "$BODY" https://open-api.mybox.naver.com/v1/drive/files)
+UPLOAD_URL=$(printf '%s' "$RESP" | jq -r '.uploadUrl // empty')
 
-# ② 파일 올리기 (필드 이름은 Filedata)
-curl -X POST -F "Filedata=@$FILE" "$UPLOAD_URL"
+# ② 파일 올리기 (필드 이름은 Filedata). ①이 실패했으면 에러를 보여 주고 멈춥니다.
+if [ -z "$UPLOAD_URL" ]; then
+  printf '%s' "$RESP" | jq '{code, message}'
+else
+  curl -s -X POST -F "Filedata=@$FILE" "$UPLOAD_URL"
+fi
 ```
 
 > 📄 공식 문서: <https://developers.mybox.naver.com/docs/files_upload>
@@ -466,8 +472,8 @@ curl -X POST -F "Filedata=@$FILE" "$UPLOAD_URL"
 
 ```bash
 URL=$(curl -s -H "Authorization: Bearer $MYBOX_PAT" \
-  https://open-api.mybox.naver.com/v1/drive/files/{fileId}/download | jq -r .downloadUrl)
-curl -L -o downloaded.pdf "$URL"
+  https://open-api.mybox.naver.com/v1/drive/files/{fileId}/download | jq -r '.downloadUrl // empty')
+[ -n "$URL" ] && curl -sL -o downloaded.pdf "$URL"
 ```
 
 > 다운로드는 하루 **50,000회** 한도가 있습니다.
